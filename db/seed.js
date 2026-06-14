@@ -18,6 +18,17 @@ function run() {
   } else {
     console.log('Admin user already exists, skipping.');
   }
+  // TEMPORARY: promote an existing registered account to admin
+const promoteEmail = 'orjionwuka79@gmail.com';
+const accountToPromote = db.prepare('SELECT * FROM users WHERE email = ?').get(promoteEmail);
+if (accountToPromote && accountToPromote.role !== 'admin') {
+  db.prepare('UPDATE users SET role = ? WHERE email = ?').run('admin', promoteEmail);
+  console.log(`Promoted ${promoteEmail} to admin.`);
+} else if (accountToPromote) {
+  console.log(`${promoteEmail} is already admin.`);
+} else {
+  console.log(`No account found with email ${promoteEmail}`);
+}
 
   // ---- Sample products ----
   const count = db.prepare('SELECT COUNT(*) as c FROM products').get().c;
