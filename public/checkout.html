@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout - ShopEase</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main>
+    <h1 class="page-title">Checkout</h1>
+    <div id="checkout-container"><p>Loading...</p></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="/js/common.js"></script>
+  <script>
+    if (!requireAuth()) { /* redirecting */ }
+
+    async function loadCheckout() {
+      const container = document.getElementById('checkout-container');
+      const canceled = new URLSearchParams(window.location.search).get('canceled');
+
+      try {
+        const [cart, config] = await Promise.all([
+          apiFetch('/cart'),
+          apiFetch('/config'),
+        ]);
+
+        if (cart.items.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <p>Your cart is empty. Add items before checking out.</p>
+              <a class="btn btn-primary" href="/products.html">Shop Now</a>
+            </div>`;
+          return;
+        }
+
+        const rows = cart.items.map((item) => `
+          <div class="order-item-row">
+            <img src="${escapeHtml(item.image_url || '/images/placeholder.svg')}" alt="${escapeHtml(item.name)}">
+            <div style="flex:1;">${escapeHtml(item.name)} &times; ${item.quantity}</div>
+            <div>${formatPrice(item.price * item.quantity)}</div>
+          </div>
+        `).join('');
+
+        container.innerHTML = `
+          ${canceled ? '<div class="alert alert-info">Payment was canceled. You can try again below.</div>' : ''}
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:24px;" id="checkout-grid">
+            <div>
+              <h3>Order Summary</h3>
+              <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:14px;">
+                ${rows}
+                <div class="cart-summary" style="margin:14px 0 0; max-width:none;">
+                  <div class="row total"><span>Total</span><span>${formatPrice(cart.total)}</span></div>
+                </div>
+              </div>
+            </div>
+            <div>
+              <h3>Payment Method</h3>
+              <div class="form-card" style="margin:0;">
+                <div class="form-group">
+                  <label><input type="radio" name="payment_method" value="cod" checked> Cash on Delivery</label>
+                  <p style="font-size:13px; color:var(--muted); margin:4px 0 0 22px;">Pay when your order arrives. Order will be placed immediately.</p>
+                </div>
+                <div class="form-group">
+                  <label><input type="radio" name="payment_method" value="stripe" ${config.stripeEnabled ? '' : 'disabled'}> Pay with Card (Stripe)</label>
+                  <p style="font-size:13px; color:var(--muted); margin:4px 0 0 22px;">
+                    ${config.stripeEnabled ? "You'll be redirected to Stripe's secure checkout." : 'Stripe is not configured on this server. Set STRIPE_SECRET_KEY in .env to enable card payments.'}
+                  </p>
+                </div>
+                <div id="checkout-error"></div>
+                <button class="btn btn-primary btn-block" id="place-order-btn">Place Order</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('place-order-btn').addEventListener('click', async () => {
+          const method = document.querySelector('input[name="payment_method"]:checked').value;
+          const btn = document.getElementById('place-order-btn');
+          const errorEl = document.getElementById('checkout-error');
+          errorEl.innerHTML = '';
+          btn.disabled = true;
+          btn.textContent = 'Processing...';
+
+          try {
+            const result = await apiFetch('/orders/checkout', { method: 'POST', body: JSON.stringify({ payment_method: method }) });
+            if (method === 'stripe' && result.url) {
+              window.location.href = result.url;
+            } else {
+              window.location.href = `/orders.html?placed=true&order_id=${result.order_id}`;
+            }
+          } catch (err) {
+            errorEl.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+            btn.disabled = false;
+            btn.textContent = 'Place Order';
+          }
+        });
+
+        // Responsive: stack on small screens
+        if (window.innerWidth < 768) {
+          document.getElementById('checkout-grid').style.gridTemplateColumns = '1fr';
+        }
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    loadCheckout();
+  </script>
+</body>
+</html>

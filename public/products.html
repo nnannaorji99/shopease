@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shop - ShopEase</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main>
+    <h1 class="page-title">Shop</h1>
+
+    <div class="filter-bar">
+      <input type="text" id="search-input" placeholder="Search products...">
+      <select id="category-filter"><option value="">All Categories</option></select>
+      <input type="number" id="min-price" placeholder="Min price" min="0" step="0.01" style="width:110px;">
+      <input type="number" id="max-price" placeholder="Max price" min="0" step="0.01" style="width:110px;">
+      <select id="sort-select">
+        <option value="newest">Newest</option>
+        <option value="price_asc">Price: Low to High</option>
+        <option value="price_desc">Price: High to Low</option>
+        <option value="name_asc">Name: A-Z</option>
+      </select>
+      <button class="btn btn-primary btn-sm" id="apply-filters">Apply</button>
+      <button class="btn btn-secondary btn-sm" id="clear-filters">Clear</button>
+    </div>
+
+    <div class="product-grid" id="product-list">
+      <p>Loading products...</p>
+    </div>
+
+    <div class="pagination" id="pagination"></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/products-shared.js"></script>
+  <script>
+    let currentPage = 1;
+
+    function getQueryParam(name) {
+      return new URLSearchParams(window.location.search).get(name);
+    }
+
+    async function loadCategories() {
+      try {
+        const categories = await apiFetch('/products/categories');
+        const select = document.getElementById('category-filter');
+        categories.forEach((c) => {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = c;
+          select.appendChild(opt);
+        });
+        const catParam = getQueryParam('category');
+        if (catParam) select.value = catParam;
+      } catch (e) { /* ignore */ }
+    }
+
+    async function loadProducts(page = 1) {
+      currentPage = page;
+      const container = document.getElementById('product-list');
+      const pagination = document.getElementById('pagination');
+      container.innerHTML = '<p>Loading products...</p>';
+      pagination.innerHTML = '';
+
+      const params = new URLSearchParams();
+      const q = document.getElementById('search-input').value.trim();
+      const category = document.getElementById('category-filter').value;
+      const minPrice = document.getElementById('min-price').value;
+      const maxPrice = document.getElementById('max-price').value;
+      const sort = document.getElementById('sort-select').value;
+
+      if (q) params.set('q', q);
+      if (category) params.set('category', category);
+      if (minPrice) params.set('minPrice', minPrice);
+      if (maxPrice) params.set('maxPrice', maxPrice);
+      if (sort) params.set('sort', sort);
+      params.set('page', page);
+      params.set('limit', 12);
+
+      try {
+        const data = await apiFetch(`/products?${params.toString()}`);
+        if (data.products.length === 0) {
+          container.innerHTML = '<div class="empty-state">No products found matching your criteria.</div>';
+          return;
+        }
+        container.innerHTML = data.products.map((p) => renderProductCard(p)).join('');
+        attachProductCardEvents(container);
+
+        // Pagination
+        if (data.totalPages > 1) {
+          let html = '';
+          for (let i = 1; i <= data.totalPages; i++) {
+            html += `<button class="${i === data.page ? 'active' : ''}" data-page="${i}">${i}</button>`;
+          }
+          pagination.innerHTML = html;
+          pagination.querySelectorAll('button').forEach((btn) => {
+            btn.addEventListener('click', () => loadProducts(Number(btn.dataset.page)));
+          });
+        }
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    document.getElementById('apply-filters').addEventListener('click', () => loadProducts(1));
+    document.getElementById('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadProducts(1); });
+    document.getElementById('clear-filters').addEventListener('click', () => {
+      document.getElementById('search-input').value = '';
+      document.getElementById('category-filter').value = '';
+      document.getElementById('min-price').value = '';
+      document.getElementById('max-price').value = '';
+      document.getElementById('sort-select').value = 'newest';
+      loadProducts(1);
+    });
+
+    // Initialize from query params
+    const initialQ = getQueryParam('q');
+    if (initialQ) document.getElementById('search-input').value = initialQ;
+
+    loadCategories().then(() => loadProducts(1));
+  </script>
+</body>
+</html>

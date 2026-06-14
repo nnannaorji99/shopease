@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wishlist - ShopEase</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main>
+    <h1 class="page-title">Your Wishlist</h1>
+    <div class="product-grid" id="wishlist-container"><p>Loading wishlist...</p></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/products-shared.js"></script>
+  <script>
+    if (!requireAuth()) { /* redirecting */ }
+
+    async function loadWishlist() {
+      const container = document.getElementById('wishlist-container');
+      try {
+        const items = await apiFetch('/wishlist');
+        if (items.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state" style="grid-column: 1 / -1;">
+              <p>Your wishlist is empty.</p>
+              <a class="btn btn-primary" href="/products.html">Browse Products</a>
+            </div>`;
+          return;
+        }
+
+        container.innerHTML = items.map((item) => {
+          const p = { id: item.product_id, name: item.name, price: item.price, image_url: item.image_url, stock: item.stock, category: item.category };
+          return `
+            <div class="product-card" data-id="${p.id}">
+              <div class="img-wrap">
+                <a href="/product.html?id=${p.id}"><img src="${escapeHtml(p.image_url || '/images/placeholder.svg')}" alt="${escapeHtml(p.name)}"></a>
+                <button class="wishlist-btn" title="Remove from wishlist" data-remove="${p.id}">❤️</button>
+              </div>
+              <div class="info">
+                <div class="category-tag">${escapeHtml(p.category || 'General')}</div>
+                <h3><a href="/product.html?id=${p.id}" style="color:inherit;text-decoration:none;">${escapeHtml(p.name)}</a></h3>
+                <div class="price">${formatPrice(p.price)}</div>
+                <div class="stock-info ${p.stock > 0 ? 'in-stock' : 'out-stock'}">${p.stock > 0 ? `In stock (${p.stock})` : 'Out of stock'}</div>
+                <button class="btn btn-primary btn-block btn-sm" data-action="add-cart" data-id="${p.id}" ${p.stock > 0 ? '' : 'disabled'}>
+                  ${p.stock > 0 ? 'Add to Cart' : 'Out of Stock'}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        attachProductCardEvents(container);
+
+        container.querySelectorAll('[data-remove]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            try {
+              await apiFetch(`/wishlist/${btn.dataset.remove}`, { method: 'DELETE' });
+              loadWishlist();
+            } catch (err) {
+              alert(err.message);
+            }
+          });
+        });
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    loadWishlist();
+  </script>
+</body>
+</html>

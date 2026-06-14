@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Order History - ShopEase</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header class="site-header" id="site-header"></header>
+
+  <main>
+    <h1 class="page-title">Order History</h1>
+    <div id="message"></div>
+    <div id="orders-container"><p>Loading orders...</p></div>
+  </main>
+
+  <footer class="site-footer" id="site-footer"></footer>
+
+  <script src="/js/common.js"></script>
+  <script>
+    if (!requireAuth()) { /* redirecting */ }
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const messageEl = document.getElementById('message');
+
+      // Handle Stripe success redirect
+      if (params.get('success') === 'true' && params.get('order_id')) {
+        try {
+          await apiFetch(`/orders/confirm/${params.get('order_id')}`, { method: 'POST' });
+          messageEl.innerHTML = '<div class="alert alert-success">Payment successful! Your order has been placed.</div>';
+          renderHeader();
+        } catch (e) {
+          messageEl.innerHTML = `<div class="alert alert-error">${e.message}</div>`;
+        }
+      } else if (params.get('placed') === 'true') {
+        messageEl.innerHTML = '<div class="alert alert-success">Order placed successfully!</div>';
+      }
+
+      loadOrders();
+    }
+
+    async function loadOrders() {
+      const container = document.getElementById('orders-container');
+      try {
+        const orders = await apiFetch('/orders');
+        if (orders.length === 0) {
+          container.innerHTML = `
+            <div class="empty-state">
+              <p>You haven't placed any orders yet.</p>
+              <a class="btn btn-primary" href="/products.html">Start Shopping</a>
+            </div>`;
+          return;
+        }
+
+        container.innerHTML = orders.map((order) => `
+          <div class="order-card">
+            <div class="order-header">
+              <div>
+                <strong>Order #${order.id}</strong><br>
+                <span style="font-size:13px; color:var(--muted);">${formatDate(order.created_at)}</span>
+              </div>
+              <div style="text-align:right;">
+                <span class="status-badge status-${order.status}">${order.status}</span><br>
+                <strong>${formatPrice(order.total_amount)}</strong>
+              </div>
+            </div>
+            <div>
+              ${order.items.map((item) => `
+                <div class="order-item-row">
+                  <img src="${escapeHtml(item.image_url || '/images/placeholder.svg')}" alt="${escapeHtml(item.name)}">
+                  <div style="flex:1;">${escapeHtml(item.name)} &times; ${item.quantity}</div>
+                  <div>${formatPrice(item.price * item.quantity)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
